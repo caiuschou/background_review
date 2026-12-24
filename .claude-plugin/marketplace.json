@@ -1,0 +1,5 @@
+{
+  "name": "bgreview-local",
+  "owner": {"name": "local"},
+  "plugins": [{"name": "bgreview", "source": "./plugin", "description": "Background memory and skill review"}]
+}

@@ -1,0 +1,97 @@
+# Builds and tests every platform. A tag v<version> also publishes a release, once everything has passed.
+name: ci
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm }
+          - { name: macos-universal, os: macos-latest, arch: '-arch arm64 -arch x86_64' }
+          - { name: windows-x64, os: windows-latest }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build (Unix)
+        if: runner.os != 'Windows'
+        run: make WARN='-Wall -Wextra -Werror' ARCH='${{ matrix.arch }}'
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call .\build.cmd
+      - name: Test
+        run: node tests/run.js
+      # The archive is a plugin marketplace. tar keeps the executable bit.
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p dist/bgreview
+          cp -R .claude-plugin plugin dist/bgreview/
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a -bso0 bgreview-${{ matrix.name }}.zip bgreview
+          else
+            tar -czf bgreview-${{ matrix.name }}.tar.gz bgreview
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bgreview-${{ matrix.name }}
+          path: dist/bgreview-*
+          if-no-files-found: error
+
+  sanitize:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      # Every command is short-lived and leaves its memory to process exit.
+      ASAN_OPTIONS: detect_leaks=0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: make CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer'
+      - run: node tests/run.js
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [build, sanitize]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version plugin/.claude-plugin/plugin.json)"
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        run: |
+          sha256sum bgreview-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes bgreview-* SHA256SUMS

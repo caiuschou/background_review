@@ -1,0 +1,17 @@
+{
+  "name": "bgreview",
+  "version": "0.3.0",
+  "description": "Background memory and skill review after your turns, modelled on Hermes Agent's background review. Written in C.",
+  "license": "MIT",
+  "userConfig": {
+    "enabled": {"type": "boolean", "title": "Automatic reviews", "description": "Turn off to review only on /bgreview:refine.", "default": true},
+    "memory_interval": {"type": "number", "title": "Memory interval", "description": "User turns between memory reviews.", "default": 10, "min": 1},
+    "skill_interval": {"type": "number", "title": "Skill interval", "description": "Tool-calling steps between skill reviews.", "default": 10, "min": 1},
+    "memory_mode": {"type": "string", "title": "Memory changes", "description": "auto = save directly, ask = wait for /bgreview:apply, off = no memory review.", "default": "auto"},
+    "skill_mode": {"type": "string", "title": "Skill changes", "description": "ask = wait for /bgreview:apply, auto = save directly, off = no skill review.", "default": "ask"},
+    "tidy_days": {"type": "number", "title": "Days between automatic merges", "description": "Look for skills to merge by itself after this many days, once at least 3 skills are new. Follows skill_mode. 0 = only on /bgreview:tidy.", "default": 7, "min": 0},
+    "model": {"type": "string", "title": "Reviewer model", "description": "Empty = fork the session on its own model. Another model gets a condensed conversation.", "default": ""},
+    "max_budget_usd": {"type": "string", "title": "Budget per review (USD)", "description": "Upper limit for one run. A fork that exceeds it is retried once with a condensed conversation, under the same limit.", "default": "1"},
+    "preempt": {"type": "boolean", "title": "Cancel on new prompt", "description": "Stop a running review when you send the next prompt, as Hermes does.", "default": false}
+  }
+}
