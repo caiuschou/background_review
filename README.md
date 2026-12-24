@@ -26,3 +26,7 @@ Windows 运行 `build.cmd`（需要 Visual Studio C++ 生成工具），Linux �
 ## 发布
 
 改 `plugin/.claude-plugin/plugin.json` 里的 `version`，提交后推送同名标签（如 `v0.3.0`）。Actions 在所有平台测试通过后创建 Release。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。

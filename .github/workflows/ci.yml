@@ -52,7 +52,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/bgreview
-          cp -R .claude-plugin plugin dist/bgreview/
+          cp -R .claude-plugin plugin LICENSE dist/bgreview/
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
             7z a -bso0 bgreview-${{ matrix.name }}.zip bgreview
