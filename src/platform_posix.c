@@ -198,26 +198,34 @@ int plat_run(char *const argv[], const char *cwd, const char *in, const char *ou
     }
 }
 
-void *plat_lock(const char *path) {
-    int fd = open(path, O_RDWR | O_CREAT, 0600), *h;
-    if (fd < 0) return NULL;
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-        close(fd);
-        return NULL;
-    }
-    h = xcalloc(1, sizeof *h);
-    *h = fd;
-    return h;
-}
+typedef struct { int fd; char *path; } file_lock; /* path: remove it on unlock; NULL for a kept file */
 
 void *plat_lock_wait(const char *path, int keep, int ms) {
-    void *h;
-    (void)keep;
-    for (; !(h = plat_lock(path)) && ms > 0; ms -= 50) plat_sleep_ms(50);
-    return h;
+    for (;; ms -= 50) {
+        struct stat held, now;
+        int fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        if (fd >= 0) {
+            /* The previous holder may have removed the file between our open and flock: then the lock is worthless. */
+            if (flock(fd, LOCK_EX | LOCK_NB) == 0 && fstat(fd, &held) == 0 && stat(path, &now) == 0 &&
+                held.st_ino == now.st_ino && held.st_dev == now.st_dev) {
+                file_lock *l = xcalloc(1, sizeof *l);
+                l->fd = fd;
+                l->path = keep ? NULL : xstrdup(path);
+                return l;
+            }
+            close(fd);
+        }
+        if (ms <= 0) return NULL;
+        plat_sleep_ms(50);
+    }
 }
 
+void *plat_lock(const char *path) { return plat_lock_wait(path, 0, 0); }
+
 void plat_unlock(void *h) {
-    close(*(int *)h);
-    free(h);
+    file_lock *l = h;
+    if (l->path) unlink(l->path); /* while still locked, so it cannot be another holder's file */
+    close(l->fd);
+    free(l->path);
+    free(l);
 }

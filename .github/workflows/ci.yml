@@ -26,7 +26,7 @@ jobs:
           - { name: windows-x64, os: windows-latest }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,7 +40,13 @@ jobs:
         shell: cmd
         run: call .\build.cmd
       - name: Test
-        run: node tests/run.js
+        shell: bash
+        run: |
+          pids=()
+          for i in 1 2 3 4; do node tests/run.js $i/4 & pids+=($!); done
+          bad=0
+          for p in "${pids[@]}"; do wait "$p" || bad=1; done
+          exit $bad
       # The archive is a plugin marketplace. tar keeps the executable bit.
       - name: Pack
         shell: bash
@@ -61,7 +67,7 @@ jobs:
 
   sanitize:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     env:
       # Every command is short-lived and leaves its memory to process exit.
       ASAN_OPTIONS: detect_leaks=0
@@ -71,7 +77,14 @@ jobs:
         with:
           node-version: 24
       - run: make CFLAGS='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer'
-      - run: node tests/run.js
+      - name: Test
+        shell: bash
+        run: |
+          pids=()
+          for i in 1 2 3 4; do node tests/run.js $i/4 & pids+=($!); done
+          bad=0
+          for p in "${pids[@]}"; do wait "$p" || bad=1; done
+          exit $bad
 
   release:
     if: github.ref_type == 'tag'
